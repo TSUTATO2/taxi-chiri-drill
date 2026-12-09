@@ -1,0 +1,7 @@
+# 公開しないもの（作業用）
+tools/
+check/
+docs/
+.claude/
+*.csv
+*.xlsx
