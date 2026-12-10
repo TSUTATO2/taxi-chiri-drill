@@ -423,8 +423,13 @@
     const sum = r.summary;
     const url = location.origin + location.pathname;
     const markStr = sum.marks.map((m) => (m === 2 ? "🟨" : m ? "🟦" : "⬜")).join("");
+    /* 点数に合わせたひとこと（10問なら 10／7〜9／4〜6／0〜3 で分かれる） */
+    const rate = sum.total ? sum.score / sum.total : 0;
+    const cheer = rate >= 1 ? "全問正解！" : rate >= 0.7 ? "あと少しで全問正解！" : rate >= 0.4 ? "まずまず！" : "明日もがんばろう！";
+    const streak = r.mode === "daily" ? E.currentStreak(store) : 0;
     const shareText = APP_NAME + "\n" + (r.mode === "daily" ? "今日の" + DAILY_COUNT + "問（" + (r.date || "").replace(/-/g, "/") + "）" : r.label) +
-      "　" + sum.score + "/" + sum.total + "問正解\n" + markStr + (r.mode === "daily" && E.currentStreak(store) ? "\n連続 " + E.currentStreak(store) + "日" : "");
+      "　" + sum.score + "/" + sum.total + "問正解\n" + markStr + "\n" +
+      (streak ? "連続 " + streak + "日｜" : "") + cheer + "\nあなたは何問わかる？\n#東京タクシー地理ドリル";
 
     const view = h('<section class="card"><h2>' + esc(r.label) + "の結果</h2>" +
       '<p class="score">' + sum.score + "<small> / " + sum.total + "問正解</small></p>" +
