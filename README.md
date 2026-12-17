@@ -1,4 +1,4 @@
-# 東京タクシー地理ドリル（500問）
+# 東京タクシー地理ドリル（700問）
 
 旧タクシー地理試験（東京）を参考にした非公式の学習Webアプリ。仕様は [docs/仕様書.md](docs/仕様書.md)。
 
@@ -32,7 +32,8 @@ python -m http.server 8765 --bind 127.0.0.1
 5. `python -I -X utf8 gen_datajs.py <data.jsの場所>` … アプリ用データを書き出す
 6. `node dumpq.js <プロジェクトの場所>` → `python -I -X utf8 gen_xlsx.py <xlsxの場所>` … チェック用 Excel を作る
 
-チェック結果の CSV（check*.csv）を build フォルダに置くと、OK の問題は状態が「OK」になる。`gen_xlsx.py <xlsx> unchecked` で未確認の問題だけの Excel を作れる。
+チェック結果の CSV（check*.csv）を build フォルダに置くと、OK の問題は状態が「OK」になる。
+確認済みの問題は `frozen.json` の内容をそのまま使う（候補を増やしても選択肢・目印が変わらない）。確認済みの問題を直すときは frozen.json からその問題を消してからビルドする。`cands_more.json` は大通り1本に面した有名交差点などの追加候補。`gen_xlsx.py <xlsx> unchecked` で未確認の問題だけの Excel を作れる。
 取得したデータ（json）は大きいので置いていない。作り直すときは 2 からやり直す。
 
 ## 出典
