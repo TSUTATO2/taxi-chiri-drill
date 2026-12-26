@@ -114,6 +114,17 @@ html body .topbar a.brand { color: var(--text); }
 .bar > span { display: block; height: 100%; background: var(--sign); }
 .stat-num { text-align: right; font-variant-numeric: tabular-nums; }
 
+.totals { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 0 0 12px; font-size: 14px; color: var(--muted); }
+.totals strong { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; margin-right: 1px; }
+.rec-msg { margin: 10px 0 0; color: var(--ok); font-weight: 600; }
+.rec-msg.is-error { color: var(--ng); }
+.rec-note { margin: 10px 0 0; }
+.install { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.install h3 { font-size: 15px; margin: 0 0 4px; }
+.install p { margin: 0 0 8px; }
+.install ol { margin: 0 0 8px; padding-left: 1.6em; }
+.install li { margin: 4px 0; }
+
 /* ---------- 問題画面 ---------- */
 .quiz-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-size: 14px; }
 .quiz-bar .btn { min-height: 36px; padding: 4px 12px; font-size: 14px; }

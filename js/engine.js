@@ -143,7 +143,7 @@
     return s;
   }
   function save(courseId, s) {
-    try { localStorage.setItem(storeKey(courseId), JSON.stringify(s)); } catch (e) { /* 保存できない環境では記録なしで動く */ }
+    try { localStorage.setItem(storeKey(courseId), JSON.stringify(s)); return true; } catch (e) { return false; /* 保存できない環境では記録なしで動く */ }
   }
   /* ヒントを使って正解した問題は正解に数えるが、苦手リストには残す */
   function record(state, qid, ok, hint) {
@@ -174,8 +174,60 @@
     return 0;
   }
 
+  /* 今日の10問を解いた日数の合計・最長連続・いちばん新しい日で終わる連続（過去の結果から数える） */
+  function dailyTotals(state) {
+    const days = Object.keys(state.daily.history).sort();
+    let best = 0, run = 0, prev = "";
+    days.forEach((d) => { run = prev && prevDate(d) === prev ? run + 1 : 1; if (run > best) best = run; prev = d; });
+    return { days: days.length, best: Math.max(best, state.daily.streak || 0), lastRun: run, lastDate: prev };
+  }
+
+  /* ---------- 記録の書き出し・読み込み ---------- */
+  const RECORD_APP = "taxi-chiri-drill";
+  function exportRecords(state, courseId) {
+    return JSON.stringify({
+      app: RECORD_APP, version: 1, course: courseId, savedAt: new Date().toISOString(),
+      stats: state.stats, daily: { history: state.daily.history }
+    });
+  }
+  /* ファイルの中身を確かめて、正しい形のものだけを取り出す。このアプリの記録でなければ null */
+  function parseRecords(text, courseId) {
+    let o = null;
+    try { o = JSON.parse(String(text).replace(/^\uFEFF/, "")); } catch (e) { return null; }
+    if (!o || o.app !== RECORD_APP || o.course !== courseId) return null;
+    const int = (v) => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : 0);
+    const obj = (v) => (v && typeof v === "object" ? v : {});
+    const out = { stats: {}, history: {} };
+    Object.entries(obj(o.stats)).forEach(([id, s]) => {
+      if (!/^[a-z]{2}-[0-9a-z]+:\w+$/.test(id) || !s) return;
+      const st = { c: int(s.c), w: int(s.w), h: int(s.h), last: s.last === 1 ? 1 : 0 };
+      if (st.c + st.w > 0) out.stats[id] = st;
+    });
+    const limit = todayJST(1);
+    Object.entries(obj(obj(o.daily).history)).forEach(([date, r]) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date + "T00:00:00Z")) || date > limit || !r || !Array.isArray(r.marks)) return;
+      const marks = r.marks.slice(0, 50).map((m) => (m === 1 || m === 2 ? m : 0));
+      if (marks.length) out.history[date] = { score: marks.filter(Boolean).length, total: marks.length, marks: marks };
+    });
+    return out;
+  }
+  /* 今の記録に合わせる。同じ問題は解いた回数が多い方、同じ日の「今日の10問」は今の記録を残す（何度読み込んでも増えない） */
+  function mergeRecords(state, rec) {
+    const n = { questions: 0, days: 0 };
+    Object.keys(rec.stats).forEach((id) => {
+      const a = state.stats[id], b = rec.stats[id];
+      if (!a || b.c + b.w > a.c + a.w) { state.stats[id] = b; n.questions++; }
+    });
+    Object.keys(rec.history).forEach((date) => {
+      if (!state.daily.history[date]) { state.daily.history[date] = rec.history[date]; n.days++; }
+    });
+    if (n.days) { const t = dailyTotals(state); state.daily.lastDate = t.lastDate; state.daily.streak = t.lastRun; }
+    return n;
+  }
+
   window.GeoEngine = {
     TYPE_LABEL, KIND_LABEL, hashStr, rng, shuffle, todayJST, norm, isCorrectInput,
-    buildQuestions, load, save, record, isWeak, finishDaily, currentStreak
+    buildQuestions, load, save, record, isWeak, finishDaily, currentStreak,
+    dailyTotals, exportRecords, parseRecords, mergeRecords
   };
 })();

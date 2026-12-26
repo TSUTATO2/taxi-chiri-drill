@@ -23,7 +23,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   function h(html) { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; }
   function ruby(text, reading) { return reading ? "<ruby>" + esc(text) + "<rt>" + esc(reading) + "</rt></ruby>" : esc(text); }
-  function persist() { E.save(course.id, store); }
+  function persist() { return E.save(course.id, store); }
   function setWide(on) { app.classList.toggle("is-wide", !!on); }
   function scrollTop() { window.scrollTo({ top: 0 }); }
 
@@ -42,6 +42,16 @@
     else geo.resize();
   }
 
+  /* ---------- ホーム画面への追加 ---------- */
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(navigator.userAgent);
+  const isInstalled = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  let installEvent = null; /* Android・パソコンの Chrome / Edge は、ボタンから追加できる */
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; refreshInstall(); });
+  window.addEventListener("appinstalled", () => { installEvent = null; refreshInstall(); });
+  /* 空き容量が足りないときに記録が自動で消されにくくなるよう、ブラウザに頼む（Firefox は確認画面が出るので頼まない） */
+  if (navigator.storage && navigator.storage.persist && !/Firefox/.test(navigator.userAgent)) navigator.storage.persist().catch(() => {});
+
   if (REPORT_X_ACCOUNT) {
     const r = document.getElementById("report-link");
     r.hidden = false;
@@ -58,6 +68,7 @@
     const today = E.todayJST();
     const done = store.daily.history[today];
     const streak = E.currentStreak(store);
+    const totals = E.dailyTotals(store);
     const weakCount = allQuestions.filter((q) => E.isWeak(store, q.id)).length;
 
     app.appendChild(h(
@@ -71,6 +82,7 @@
       '<section class="card"><div class="daily-top"><h2>今日の' + DAILY_COUNT + "問</h2>" +
       '<span class="small muted">' + today.replace(/-/g, "/") + (streak ? '　<span class="streak">連続 ' + streak + "日</span>" : "") + "</span></div>" +
       '<p class="lead">毎日みんな同じ問題です。結果は X や LINE でシェアできます。</p>' +
+      (totals.days ? '<p class="totals"><span>通算 <strong>' + totals.days + "</strong>日</span><span>最長連続 <strong>" + totals.best + "</strong>日</span></p>" : "") +
       (done
         ? '<p>今日の結果：<strong>' + done.score + " / " + done.total + '問正解</strong></p><div class="btn-row"><button class="btn" data-act="daily-share">結果をシェア</button><button class="btn" data-act="daily-again">もう一度解く（記録されません）</button></div>'
         : '<button class="btn btn-primary btn-block" data-act="daily">今日の' + DAILY_COUNT + "問をはじめる</button>") +
@@ -92,6 +104,8 @@
     app.appendChild(practice);
 
     app.appendChild(renderStats());
+    app.appendChild(renderRecords());
+    refreshInstall();
 
     app.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => {
       const g = c.dataset.group, v = c.dataset.value;
@@ -406,6 +420,86 @@
       '<p class="small" style="margin:0"><a href="' + gmaps + '" target="_blank" rel="noopener">Googleマップで開く ↗</a></p></div>');
   }
 
+  /* ================= 記録の書き出し・読み込み、ホーム画面への追加 ================= */
+  function renderRecords() {
+    const el = h('<section class="card"><h2>記録を残す</h2>' +
+      '<p class="lead">記録はこの端末のブラウザの中だけにあります。機種変更などに備えて、ときどきファイルに書き出しておくと安心です。</p>' +
+      '<div class="btn-row"><button class="btn" type="button" data-act="rec-export">記録を書き出す</button>' +
+      '<button class="btn" type="button" data-act="rec-import">記録を読み込む</button></div>' +
+      '<input type="file" accept=".txt,.json,text/plain,application/json" data-role="rec-file" aria-label="記録のファイル" hidden>' +
+      '<p class="small rec-msg" data-role="rec-msg" role="status" hidden></p>' +
+      '<p class="small muted rec-note">読み込んでも、今の記録は消えません。両方の記録を合わせます。</p>' +
+      '<div class="install" data-role="install" hidden></div></section>');
+    const file = el.querySelector('[data-role="rec-file"]');
+    el.querySelector('[data-act="rec-export"]').addEventListener("click", exportRecords);
+    el.querySelector('[data-act="rec-import"]').addEventListener("click", () => file.click());
+    file.addEventListener("change", () => { if (file.files[0]) importRecords(file.files[0]); file.value = ""; });
+    return el;
+  }
+  function recordMessage(text, isError) {
+    const p = app.querySelector('[data-role="rec-msg"]');
+    if (!p) return;
+    p.textContent = text;
+    p.classList.toggle("is-error", !!isError);
+    p.hidden = false;
+  }
+  async function exportRecords() {
+    if (!Object.keys(store.stats).length && !Object.keys(store.daily.history).length) { recordMessage("まだ記録がありません。問題を解いてから書き出してください。", true); return; }
+    const name = "地理ドリルの記録_" + E.todayJST() + ".txt";
+    const blob = new Blob([E.exportRecords(store, course.id)], { type: "text/plain" });
+    /* iPhone・iPad は共有の画面から「"ファイル"に保存」を選んでもらう */
+    if (isIOS && navigator.canShare) {
+      const f = new File([blob], name, { type: "text/plain" });
+      if (navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f] }); recordMessage("書き出しました。"); return; }
+        catch (e) { if (e && e.name === "AbortError") return; }
+      }
+    }
+    downloadBlob(blob, name);
+    recordMessage("「" + name + "」を書き出しました。ダウンロードのフォルダに入っています。");
+  }
+  async function importRecords(file) {
+    let rec = null;
+    try { if (file.size < 5e6) rec = E.parseRecords(await file.text(), course.id); } catch (e) { rec = null; }
+    if (!rec) { recordMessage("このファイルは読み込めませんでした。「記録を書き出す」で作ったファイルを選んでください。", true); return; }
+    store = E.load(course.id); /* 別のタブで進んだ分を消さないように、最新の記録に合わせる */
+    const n = E.mergeRecords(store, rec);
+    const saved = persist();
+    renderHome();
+    if (!saved) recordMessage("このブラウザには記録を保存できません。SafariやChromeで開いてください。", true);
+    else if (!n.questions && !n.days) recordMessage("読み込みました。新しく増えた記録はありませんでした。");
+    else recordMessage("読み込みました（問題 " + n.questions + "問分、今日の" + DAILY_COUNT + "問 " + n.days + "日分）。");
+    app.querySelector('[data-role="rec-msg"]').scrollIntoView({ block: "center" });
+  }
+  function refreshInstall() {
+    const box = app.querySelector('[data-role="install"]');
+    if (!box) return;
+    box.innerHTML = "";
+    box.hidden = isInstalled || !(installEvent || isIOS || isAndroid);
+    if (box.hidden) return;
+    const steps = isIOS
+      ? "<li>上の「記録を書き出す」で、今の記録を「ファイル」に保存します。</li><li>Safariの共有ボタン（四角に上向き矢印）から「ホーム画面に追加」を選びます。</li><li>ホーム画面のアイコンから開いて、「記録を読み込む」で保存したファイルを選びます。</li>"
+      : "<li>Chromeのメニュー（︙）から「ホーム画面に追加」を選びます。</li>";
+    box.appendChild(h("<h3>ホーム画面に追加</h3>"));
+    box.appendChild(h('<p class="small muted">アイコンからアプリのように開けます。' + (isIOS ? "Safariでは7日以上使わないと記録が自動で消えることがありますが、追加するとその対象から外れます。" : "") + "</p>"));
+    if (installEvent && !isIOS) {
+      const b = h('<button class="btn btn-block" type="button">' + (isAndroid ? "ホーム画面に追加する" : "アプリとして追加する") + "</button>");
+      b.addEventListener("click", async () => { const ev = installEvent; if (!ev) return; installEvent = null; ev.prompt(); await ev.userChoice; refreshInstall(); });
+      box.appendChild(b);
+    } else {
+      box.appendChild(h('<ol class="small">' + steps + "</ol>"));
+    }
+    if (isIOS || isAndroid) box.appendChild(h('<p class="small muted">XやLINEの中の画面で開いているときは、先にSafariやChromeで開き直してください。</p>'));
+  }
+  function downloadBlob(blob, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
   /* ================= 結果 ================= */
   function finishSession() {
     const s = session;
@@ -539,12 +633,7 @@
     }));
     const csv = lines.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = "チェック結果_" + course.id + "_" + E.todayJST() + ".csv";
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+    downloadBlob(blob, "チェック結果_" + course.id + "_" + E.todayJST() + ".csv");
   }
 
   /* ---------- 起動 ---------- */
