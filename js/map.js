@@ -21,7 +21,7 @@
       style: STYLE_URL,
       center: [139.75, 35.68],
       zoom: 13,
-      minZoom: 10,
+      minZoom: 8,
       maxZoom: 17.5,
       dragRotate: false,
       pitchWithRotate: false,
@@ -279,12 +279,19 @@
     const go = () => {
       this.map.resize();
       if (points.length === 1) {
+        this.map.getContainer().classList.remove("is-overview");
         this.map.jumpTo({ center: [points[0][1], points[0][0]], zoom: opts.zoom || 15 });
         return;
       }
       const b = new maplibregl.LngLatBounds();
       points.forEach((p) => b.extend([p[1], p[0]]));
-      this.map.fitBounds(b, { padding: opts.padding || 48, maxZoom: opts.maxZoom || 16, duration: 0 });
+      let padding = opts.padding || 48;
+      /* 環七・環八のような長い通りは、東京全体が映るので小さな地図を隠し、その分も使って大きく見せる */
+      const cam = opts.widePadding && this.map.cameraForBounds(b, { padding: padding });
+      const wide = !!cam && cam.zoom < 10;
+      if (wide) padding = opts.widePadding;
+      this.map.getContainer().classList.toggle("is-overview", wide);
+      this.map.fitBounds(b, { padding: padding, maxZoom: opts.maxZoom || 16, duration: 0 });
     };
     this.whenReady(go);
   };

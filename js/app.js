@@ -290,9 +290,9 @@
   }
 
   /* 表示範囲の余白：目印の名前は点の右側に出るので右を広めに、左下の全体地図に隠れないよう下も広めにとる */
-  function labelPad() {
+  function labelPad(noMini) {
     const w = mapHost ? mapHost.clientWidth : 600, hgt = mapHost ? mapHost.clientHeight : 400;
-    const mini = mapHost && mapHost.querySelector(".minimap");
+    const mini = !noMini && mapHost && mapHost.querySelector(".minimap");
     const mw = mini ? mini.offsetWidth + 16 : 0, mh = mini ? mini.offsetHeight + 16 : 0;
     const base = { top: 40, left: 40, right: Math.min(140, Math.round(w * 0.26)), bottom: 40 };
     /* 全体地図は左下にあるので、左か下のどちらかを空ける。地図が広く使える方を選ぶ */
@@ -321,7 +321,7 @@
       geo.addRoadFull(ent, revealed);
       const pts = [];
       ent.full.lines.forEach((l) => l.forEach((p) => pts.push(p)));
-      geo.fit(pts.concat(fctx.map((c) => [c.lat, c.lng])), { padding: labelPad(), maxZoom: 14 });
+      geo.fit(pts.concat(fctx.map((c) => [c.lat, c.lng])), { padding: labelPad(), widePadding: labelPad(true), maxZoom: 14 });
     } else if (q.type === "road") {
       geo.addContext(ctx);
       geo.addRoad(ent, revealed);
