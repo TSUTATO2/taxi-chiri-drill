@@ -389,7 +389,7 @@
     const ent = q.entity;
     let sign;
     if (q.type === "intersection") sign = '<div class="answer-sign">' + ruby(q.answer, q.reading) + "</div>";
-    else if (q.type === "road") sign = '<div class="answer-pill" style="background:' + (ent.kind === "ring" ? "var(--ring)" : "var(--radial)") + '">' + ruby(q.answer, q.reading) + "</div>";
+    else if (q.type === "road") sign = '<div class="answer-pill" style="background:' + (ent.kind === "ring" ? "var(--ring)" : ent.kind === "radial" ? "var(--radial)" : "var(--road-other)") + '">' + ruby(q.answer, q.reading) + "</div>";
     else if (q.format === "facility2road") sign = '<div class="answer-pill" style="background:var(--sign)">' + ruby(q.answer, q.reading) + "</div>";
     else sign = '<div class="answer-pill" style="background:var(--sign)">' + ruby(q.answer, q.reading) + "</div>";
 
